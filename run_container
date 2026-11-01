@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+IMAGE="claude-dev"
+ENV_FILE="$HOME/.config/claude-container.env"
+STATE_DIR="/home/dev/.claude-state"
+
+if [ $# -ne 1 ]; then
+  echo "Usage: $(basename "$0") /path/to/project" >&2
+  exit 1
+fi
+
+if [ ! -d "$1" ]; then
+  echo "Error: '$1' is not a directory" >&2
+  exit 1
+fi
+
+# Windows-style path for podman.exe (falls back to plain pwd outside Git Bash)
+if ! HOST_DIR="$(cd "$1" && pwd -W 2>/dev/null)"; then
+  HOST_DIR="$(cd "$1" && pwd)"
+fi
+
+# Guard against mounting your whole home folder
+if [ "$(cd "$1" && pwd)" = "$HOME" ]; then
+  read -r -p "That's your entire home folder. Mount it anyway? [y/N] " ans
+  [ "$ans" = "y" ] || exit 1
+fi
+
+# Pass credentials via env file if present (Windows-style path for podman.exe)
+ENV_ARGS=()
+if [ -f "$ENV_FILE" ]; then
+  ENV_ARGS=(--env-file "$(cygpath -m "$ENV_FILE" 2>/dev/null || echo "$ENV_FILE")")
+fi
+
+# One container per project, named after the folder
+NAME="claude-dev-$(printf '%s' "$(basename "$HOST_DIR")" | tr -c 'A-Za-z0-9_.-' '-')"
+STATE_VOL="${NAME}-state"
+
+export MSYS_NO_PATHCONV=1
+
+# Already running (e.g. in another terminal)? Open another shell in it.
+if podman container exists "$NAME"; then
+  echo "Container $NAME is already running; opening another shell in it"
+  exec podman exec -it "$NAME" bash
+fi
+
+echo "Starting $NAME from latest $IMAGE  (mounting $HOST_DIR at /workspace, state in volume $STATE_VOL)"
+exec podman run -it --rm --name "$NAME" \
+  --security-opt no-new-privileges \
+  "${ENV_ARGS[@]}" \
+  -e CLAUDE_CONFIG_DIR="$STATE_DIR" \
+  -v "$STATE_VOL:$STATE_DIR:U" \
+  -v "$HOST_DIR:/workspace" \
+  "$IMAGE"

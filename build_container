@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+IMAGE="claude-dev"
+# Containerfile lives next to this script
+BUILD_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Usage: build_container [--fresh]
+#   --fresh  pull the newest base image and rebuild without cache
+BUILD_FLAGS=()
+if [ "${1:-}" = "--fresh" ]; then
+  BUILD_FLAGS=(--pull=always --no-cache)
+elif [ $# -gt 0 ]; then
+  echo "Usage: $(basename "$0") [--fresh]" >&2
+  exit 1
+fi
+
+if [ ! -f "$BUILD_DIR/Containerfile" ]; then
+  echo "Error: $BUILD_DIR/Containerfile not found" >&2
+  exit 1
+fi
+
+if ! podman info >/dev/null 2>&1; then
+  echo "Error: podman isn't responding. Try: podman machine start" >&2
+  exit 1
+fi
+
+cd "$BUILD_DIR"
+echo "Building image: $IMAGE from $BUILD_DIR"
+podman build "${BUILD_FLAGS[@]}" -t "$IMAGE" .
+echo "Done. Start a container with: run_container /path/to/project"
