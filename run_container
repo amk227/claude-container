@@ -50,5 +50,6 @@ exec podman run -it --rm --name "$NAME" \
   "${ENV_ARGS[@]}" \
   -e CLAUDE_CONFIG_DIR="$STATE_DIR" \
   -v "$STATE_VOL:$STATE_DIR:U" \
+  -v "claude-dev-mobile-cache:/home/dev/.mobile-cache:U" \
   -v "$HOST_DIR:/workspace" \
   "$IMAGE"
